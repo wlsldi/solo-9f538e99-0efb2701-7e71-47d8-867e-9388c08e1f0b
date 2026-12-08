@@ -27,10 +27,12 @@ from .playlists import (
     HIGH_PLAYLIST_PATH,
     LOW_PLAYLIST_PATH,
     MASTER_PATH,
+    STANDBY_PLAYLIST_PATH,
     render_master,
     render_media_playlist,
 )
-from .schemas import AdvanceIn, FaultIn, RetryIn
+from .schemas import AdvanceIn, FaultIn, RetryIn, StandbyScheduleIn
+from .standby import StandbyError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONSOLE_HTML = Path(__file__).with_name("console.html")
@@ -45,8 +47,9 @@ FETCH_TIMEOUT = float(os.environ.get("DRILL_FETCH_TIMEOUT", "20"))
 M3U8_MEDIA_TYPE = "application/vnd.apple.mpegurl; charset=utf-8"
 
 TAG_CONTROL = "1 · 演练控制（/docs 逐片推进）"
-TAG_HLS = "2 · HLS 清单与分片"
-TAG_OBSERVE = "3 · 状态与观测"
+TAG_STANDBY = "2 · 低档备播出流（两片替换排播）"
+TAG_HLS = "3 · HLS 清单与分片"
+TAG_OBSERVE = "4 · 状态与观测"
 
 
 def create_drill() -> Drill:
@@ -79,13 +82,17 @@ app = FastAPI(
     description=(
         "直播高码率分片可能晚于低码率到达。本服务把 FastAPI 作为 HLS 分发演练台：\n\n"
         "1. 用 `POST /api/low/advance` 在 **/docs** 逐片推进低档清单（低档始终正常）。\n"
-        "2. 用 `POST /api/faults` 让**指定高档分片**在本地 HTTP 源站上延迟或读取失败。\n"
+        "2. 用 `POST /api/faults` 让**指定分片**在本地 HTTP 源站上延迟或读取失败。\n"
         "3. 高档预取器提前从源站取片；只有当高档完整覆盖低档最近三片的时间窗时，"
         "主清单 `master.m3u8` 才列入高档。\n"
         "4. 高档缺片时从主清单退出（`high.m3u8` 返回 503）；清故障补齐，"
         "或继续推进让缺口滑出最近三片窗口（错过缺口）后自动恢复。\n"
         "5. `GET /api/state` 返回高档**实际取片次数** `high_fetch_count` 与"
-        "**恢复时刻** `recovered_at` / `recovery`。\n\n"
+        "**恢复时刻** `recovered_at` / `recovery`。\n"
+        "6. **独立备播出流**：`POST /api/standby/schedule` 指定尚未发布的分片号，"
+        "从本地源站连续取两片备播 TS 替换原节目（前后各留至少一片原节目）；"
+        "只有取齐两片且首片位置尚未发布才确认，任一片失败或错过切入则两片都播原节目。"
+        "切入/切回均带 `#EXT-X-DISCONTINUITY`，每轮只受理一次排播，重置后可重新排播。\n\n"
         "也可打开 `/console` 使用无依赖的可视化控制台。"
     ),
     lifespan=lifespan,
@@ -93,7 +100,8 @@ app = FastAPI(
     docs_url=None,
     openapi_tags=[
         {"name": TAG_CONTROL, "description": "推进低档、注入/清除故障、重置与重试。"},
-        {"name": TAG_HLS, "description": "同一份主清单派生的两档清单与分片下载。"},
+        {"name": TAG_STANDBY, "description": "低档独立备播出流：两片替换的排播与查询。"},
+        {"name": TAG_HLS, "description": "同一份主清单派生的清单与分片下载（含备播）。"},
         {"name": TAG_OBSERVE, "description": "状态、事件流与源站统计。"},
     ],
 )
@@ -202,9 +210,61 @@ def high_retry(body: RetryIn | None = None) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@app.post("/api/reset", tags=[TAG_CONTROL], summary="重置整场演练（清故障/计数/状态）")
+@app.post("/api/reset", tags=[TAG_CONTROL], summary="重置整场演练（清故障/计数/状态/备播排播）")
 def reset() -> dict[str, Any]:
     return drill().reset()
+
+
+# ---------------------------------------------------------------------------
+# Standby backup feed (independent low-tier replacement schedule)
+# ---------------------------------------------------------------------------
+@app.post(
+    "/api/standby/schedule",
+    tags=[TAG_STANDBY],
+    summary="排播两片备播替换（每轮仅受理一次，重置后可重新排播）",
+    response_description="备播准备结果：确认/中止原因、准备耗时与实际回源次数",
+)
+def standby_schedule(body: StandbyScheduleIn) -> dict[str, Any]:
+    """Prepare a two-segment standby replacement on the low tier.
+
+    The two standby TS segments are pulled from the local HTTP origin
+    (serially or in parallel) while the live edge keeps advancing. The
+    replacement is confirmed **only** when both segments are fetched and the
+    first replacement position has not been published yet; otherwise both
+    positions keep the original program and the response explains why.
+    """
+    d = drill()
+    try:
+        result = d.schedule_standby(
+            body.first,
+            fetch_mode=body.fetch_mode,
+            delay_seconds=body.delay_seconds,
+            fail_segment=body.fail_segment,
+            note=body.note,
+        )
+    except (StandbyError, DrillError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    plan = result["schedule"]
+    return {
+        "ok": result["status"] == "confirmed",
+        "status": result["status"],
+        "reason": plan["abort_reason"] if plan else "no active schedule",
+        "first": body.first,
+        "positions": result["confirmed_positions"],
+        "preparation_duration_ms": plan["preparation_duration_ms"] if plan else None,
+        "origin_fetch_count": plan["origin_fetch_count"] if plan else None,
+        "fetch_mode": body.fetch_mode,
+        "standby": result,
+    }
+
+
+@app.get(
+    "/api/standby/state",
+    tags=[TAG_STANDBY],
+    summary="查询当前备播排播状态（确认/中止、两片取片详情、计数）",
+)
+def standby_state() -> dict[str, Any]:
+    return drill().standby_state()
 
 
 # ---------------------------------------------------------------------------
@@ -240,25 +300,63 @@ def _m3u8(text: str, status_code: int = 200) -> Response:
     )
 
 
-@app.get(MASTER_PATH, tags=[TAG_HLS], summary="主清单 master.m3u8（两档的唯一入口）")
+@app.get(MASTER_PATH, tags=[TAG_HLS], summary="主清单 master.m3u8（各档的唯一入口）")
 def master_playlist() -> Response:
     d = drill()
     state = d.state_dict()
+    standby = state["standby"]
     text = render_master(
         edge=d.edge,
         status=d.phase,
         drop_reason="incomplete_window" if d.phase == "dropped" else None,
         missing=state["high_availability"]["window_missing"],
+        standby_listed=bool(standby["confirmed_positions"]),
     )
     return _m3u8(text)
 
 
-@app.get(LOW_PLAYLIST_PATH, tags=[TAG_HLS], summary="低档清单（最近三片窗口，始终可用）")
+def _standby_render_args(d: Drill) -> dict[str, Any]:
+    snap = d.standby_state()
+    return {
+        "replaced_positions": snap["confirmed_positions"],
+        "discontinuity_boundaries": snap["discontinuity_boundaries"],
+    }
+
+
+@app.get(LOW_PLAYLIST_PATH, tags=[TAG_HLS], summary="低档清单（最近三片窗口，始终可用；确认后含备播替换）")
 def low_playlist() -> Response:
     d = drill()
-    return _m3u8(render_media_playlist("low", edge=d.edge,
-                                       segment_duration=SEGMENT_DURATION,
-                                       window_size=WINDOW_SIZE))
+    return _m3u8(render_media_playlist(
+        "low", edge=d.edge,
+        segment_duration=SEGMENT_DURATION,
+        window_size=WINDOW_SIZE,
+        **_standby_render_args(d),
+    ))
+
+
+@app.get(
+    STANDBY_PLAYLIST_PATH,
+    tags=[TAG_HLS],
+    summary="独立备播清单（与低档同窗口；无确认替换时 409 说明）",
+)
+def standby_playlist() -> Response:
+    d = drill()
+    snap = d.standby_state()
+    if not snap["confirmed_positions"]:
+        raise HTTPException(status_code=409, detail={
+            "status": snap["status"],
+            "message": "no confirmed standby replacement; the backup feed is "
+                       "listed only while a two-segment replacement is active",
+            "schedule": snap["schedule"],
+            "hint": "POST /api/standby/schedule to prepare a replacement",
+        })
+    return _m3u8(render_media_playlist(
+        "low", edge=d.edge,
+        segment_duration=SEGMENT_DURATION,
+        window_size=WINDOW_SIZE,
+        drill_label="standby",
+        **_standby_render_args(d),
+    ))
 
 
 @app.get(HIGH_PLAYLIST_PATH, tags=[TAG_HLS], summary="高档清单（仅健康时 200；缺片退出时 503）")
@@ -296,19 +394,23 @@ def high_playlist() -> Response:
 @app.get(
     "/hls/segments/{rendition}/seg_{index}.ts",
     tags=[TAG_HLS],
-    summary="分片下载：low 实时回源代理；high 取自预取缓存",
+    summary="分片下载：low 回源代理（确认替换位置返回备播字节）；high 取预取缓存；standby 取备播缓存",
 )
 def segment(rendition: str, index: int) -> Response:
     d = drill()
-    if rendition not in ("low", "high"):
+    if rendition not in ("low", "high", "standby"):
         raise HTTPException(status_code=404, detail=f"unknown rendition {rendition}")
     if not (0 <= index < SEGMENT_COUNT):
         raise HTTPException(status_code=404, detail="segment index out of range")
     try:
-        if rendition == "low":
-            data = d.serve_low(index)
-        else:
+        if rendition == "high":
             data = d.serve_high(index)
+            source = "high"
+        elif rendition == "standby":
+            data = d.serve_standby_segment(index)
+            source = "standby"
+        else:
+            data, source = d.serve_low_or_standby(index)
     except SegmentNotReady as exc:
         raise HTTPException(status_code=409, detail={
             "error": "high_segment_not_ready",
@@ -317,7 +419,7 @@ def segment(rendition: str, index: int) -> Response:
             "hint": "The segment is not in the high store; it is not listed "
                     "while the window is incomplete.",
         }) from exc
-    except DrillError as exc:
+    except (DrillError, StandbyError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return Response(
         content=data,
@@ -326,6 +428,7 @@ def segment(rendition: str, index: int) -> Response:
             "Cache-Control": "no-store",
             "Access-Control-Allow-Origin": "*",
             "X-Drill-Rendition": rendition,
+            "X-Drill-Source": source,
             "X-Drill-Segment": f"{index:03d}",
         },
     )

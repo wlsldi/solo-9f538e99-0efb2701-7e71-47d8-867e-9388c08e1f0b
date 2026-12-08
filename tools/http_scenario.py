@@ -165,7 +165,8 @@ def run(base_url: str, origin_url: str, media_dir: Path | None, report_path: Pat
     status, spec = c.json("/openapi.json")
     required_paths = ["/api/low/advance", "/api/faults", "/api/state",
                       "/hls/master.m3u8", "/hls/low.m3u8", "/hls/high.m3u8",
-                      "/api/reset", "/api/events"]
+                      "/hls/standby.m3u8", "/api/standby/schedule",
+                      "/api/standby/state", "/api/reset", "/api/events"]
     missing = [p for p in required_paths if p not in spec.get("paths", {})]
     r.check("OpenAPI exposes all drill routes", status == 200 and not missing,
             f"missing={missing}")
@@ -445,11 +446,151 @@ def run(base_url: str, origin_url: str, media_dir: Path | None, report_path: Pat
     metrics["final_high_fetch_count"] = state["counters"]["high_fetch_count"]
     metrics["final_recovered_at"] = state["recovered_at"]
 
-    # ------------------------------------------------------- 6 final sweep
+    # ============================================ 6 standby backup feed drills
+    # ---- 6a happy path: confirmed two-segment replacement + discontinuities
+    c.json("/api/reset", method="POST", body={})
+    wait_for(lambda: c.json("/api/state")[1]["edge"] == 0, label="reset settle")
+    status, sb = c.json("/api/standby/schedule", method="POST", body={
+        "first": 4, "fetch_mode": "parallel",
+        "note": "acceptance: standby replacement 4/5"})
+    r.check("standby schedule first=4 confirmed (both segments fetched, cut-in unpublished)",
+            status == 200 and sb.get("ok") is True and sb["status"] == "confirmed"
+            and sb["positions"] == [4, 5] and sb["origin_fetch_count"] == 2
+            and isinstance(sb["preparation_duration_ms"], (int, float)),
+            f"status={status} body={str(sb)[:240]}")
+    metrics["standby_preparation_ms"] = sb["preparation_duration_ms"]
+    status, second = c.json("/api/standby/schedule", method="POST", body={"first": 6})
+    r.check("only one standby schedule per round (second rejected until reset)",
+            status == 400 and "one schedule per round" in str(second),
+            f"status={status} body={second}")
+    status, sbs = c.json("/api/standby/state")
+    r.check("GET /api/standby/state reports confirmed schedule and boundaries [4,6]",
+            status == 200 and sbs["status"] == "confirmed"
+            and sbs["confirmed_positions"] == [4, 5]
+            and sbs["discontinuity_boundaries"] == [4, 6]
+            and sbs["counters"]["standby_fetch_count"] == 2,
+            json.dumps(sbs, ensure_ascii=False)[:300])
+
+    # Advance so the replacement window [4,6) is fully inside the last-3 window.
+    for _ in range(7):
+        c.json("/api/low/advance", method="POST", body={"count": 1})  # edge 7
+    status, low_pl_sb = c.text("/hls/low.m3u8")
+    r.check("low playlist marks BOTH discontinuities and standby URIs at 4/5",
+            status == 200 and low_pl_sb.count("#EXT-X-DISCONTINUITY\n") == 2
+            and "segments/standby/seg_004.ts" in low_pl_sb
+            and "segments/standby/seg_005.ts" in low_pl_sb
+            and "segments/low/seg_006.ts" in low_pl_sb
+            and "#EXT-X-DISCONTINUITY-SEQUENCE:1" in low_pl_sb,
+            low_pl_sb)
+    status, master_sb = c.text("/hls/master.m3u8")
+    r.check("master lists the standby backup variant while confirmed",
+            status == 200 and "standby.m3u8" in master_sb
+            and master_sb.count("#EXT-X-STREAM-INF") == 3, master_sb)
+    status, stby_pl = c.text("/hls/standby.m3u8")
+    # The standalone backup playlist differs from the low playlist only in its
+    # "# Drill: rendition=" label line; every HLS directive/URI must match.
+    def _strip_drill_label(text: str) -> list[str]:
+        return [ln for ln in text.splitlines() if not ln.startswith("# Drill: rendition=")]
+    r.check("standby.m3u8 200 and mirrors the low window with same markers",
+            status == 200 and _strip_drill_label(stby_pl) == _strip_drill_label(low_pl_sb),
+            "playlists differ beyond the rendition label")
+
+    # The replaced low positions serve standby bytes; neighbours stay original.
+    for i, expect_source in ((3, "low"), (4, "standby"), (5, "standby"), (6, "low")):
+        sc, data = c.bytes(f"/hls/segments/low/seg_{i:03d}.ts")
+        ok = sc == 200 and data and data[0] == 0x47
+        if media_dir is not None and ok:
+            sample_rend = "standby" if expect_source == "standby" else "low"
+            ok = data == (media_dir / sample_rend / f"seg_{i:03d}.ts").read_bytes()
+        r.check(f"low seg_{i} serves {expect_source} bytes", ok, f"status={sc}")
+    sc, direct = c.bytes("/hls/segments/standby/seg_004.ts")
+    r.check("standby segment endpoint serves the cached backup TS",
+            sc == 200 and media_dir is not None
+            and direct == (media_dir / "standby" / "seg_004.ts").read_bytes(),
+            f"status={sc}")
+
+    # Slide the window once more: cut-in marker leaves but seg5 must keep the
+    # same discontinuity sequence number (header becomes DISCONTINUITY-SEQUENCE:1).
+    c.json("/api/low/advance", method="POST", body={"count": 1})  # edge 8
+    status, low_pl_8 = c.text("/hls/low.m3u8")
+    r.check("after slide: DISCONTINUITY-SEQUENCE keeps remaining segments' ordinals stable",
+            "#EXT-X-DISCONTINUITY-SEQUENCE:1" in low_pl_8
+            and low_pl_8.count("#EXT-X-DISCONTINUITY\n") == 1
+            and "segments/standby/seg_005.ts" in low_pl_8
+            and "segments/low/seg_006.ts" in low_pl_8, low_pl_8)
+
+    # ---- 6b read failure: both positions keep the original program
+    c.json("/api/reset", method="POST", body={})
+    wait_for(lambda: c.json("/api/state")[1]["edge"] == 0, label="reset settle")
+    status, _ = c.json("/api/faults", method="POST", body={
+        "rendition": "standby", "segment": 5, "kind": "error",
+        "note": "acceptance: standby seg5 read failure"})
+    r.check("arm error fault on standby seg 5", status == 201, f"status={status}")
+    status, sb_fail = c.json("/api/standby/schedule", method="POST", body={
+        "first": 4, "fetch_mode": "parallel"})
+    r.check("standby schedule aborted on read failure with explanatory reason",
+            status == 200 and sb_fail.get("ok") is False
+            and sb_fail["status"] == "aborted_read_failure"
+            and "5" in sb_fail["reason"]
+            and sb_fail["standby"]["counters"]["standby_fetch_failure"] == 1
+            and sb_fail["origin_fetch_count"] == 2,
+            json.dumps(sb_fail, ensure_ascii=False)[:300])
+    status, low_clean = c.text("/hls/low.m3u8")
+    r.check("after read-failure abort low playlist has no standby URI/discontinuity",
+            "standby" not in low_clean and "DISCONTINUITY" not in low_clean, low_clean)
+    status, master_clean = c.text("/hls/master.m3u8")
+    r.check("after abort master does not list standby",
+            "standby.m3u8" not in master_clean, master_clean)
+    sc, stby_409 = c.request("/hls/standby.m3u8")
+    r.check("standby.m3u8 -> 409 while no replacement is confirmed",
+            sc == 409, f"status={sc}")
+    c.json("/api/faults/clear", method="POST", body={})
+
+    # ---- 6c missed cut-in: live edge publishes first position during fetch
+    c.json("/api/reset", method="POST", body={})
+    wait_for(lambda: c.json("/api/state")[1]["edge"] == 0, label="reset settle")
+    import concurrent.futures as _cf
+    with _cf.ThreadPoolExecutor(max_workers=1) as pool:
+        fut = pool.submit(lambda: c.json("/api/standby/schedule", method="POST", body={
+            "first": 2, "fetch_mode": "serial", "delay_seconds": [3.0, 0.0]}))
+        time.sleep(0.8)
+        for _ in range(3):  # edge 1,2,3 -> position 2 gets published mid-fetch
+            c.json("/api/low/advance", method="POST", body={"count": 1})
+        status, sb_missed = fut.result(timeout=15)
+    r.check("missed cut-in aborted (first position published before both ready)",
+            status == 200 and sb_missed.get("ok") is False
+            and sb_missed["status"] == "aborted_position_published"
+            and "2" in sb_missed["reason"]
+            and sb_missed["standby"]["confirmed_positions"] == [],
+            json.dumps(sb_missed, ensure_ascii=False)[:300])
+    status, low_after_miss = c.text("/hls/low.m3u8")
+    r.check("after missed cut-in the whole window keeps original low segments",
+            "standby" not in low_after_miss and "DISCONTINUITY" not in low_after_miss,
+            low_after_miss)
+
+    # ---- 6d reset clears the round and a fresh schedule is accepted again
+    c.json("/api/reset", method="POST", body={})
+    wait_for(lambda: c.json("/api/state")[1]["edge"] == 0, label="reset settle")
+    status, sb_again = c.json("/api/standby/schedule", method="POST", body={
+        "first": 3, "fetch_mode": "serial"})
+    r.check("after reset a new standby schedule is accepted and confirmed",
+            status == 200 and sb_again["status"] == "confirmed"
+            and sb_again["fetch_mode"] == "serial"
+            and sb_again["origin_fetch_count"] == 2
+            and isinstance(sb_again["preparation_duration_ms"], (int, float)),
+            f"status={status} body={str(sb_again)[:200]}")
+    metrics["standby_final_fetch_count"] = sb_again["standby"]["counters"]["standby_fetch_count"]
+
+    # ------------------------------------------------------- 7 final sweep
     status, master_final = c.text("/hls/master.m3u8")
     status, lf = c.text("/hls/low.m3u8")
     status, hf = c.text("/hls/high.m3u8")
     final_idx = playlist_indexes(hf)
+    # A confirmed standby replacement makes some low-grid URIs point at the
+    # standby rendition; compare each download against its actual source.
+    low_uris = parse_media_window(lf)["uris"]
+    low_source = {int(u.split("seg_")[1].split(".")[0]):
+                  ("standby" if "/standby/" in u else "low") for u in low_uris}
     sweep_ok = True
     sweep_detail = []
     for rend, pl in (("low", lf), ("high", hf)):
@@ -457,12 +598,20 @@ def run(base_url: str, origin_url: str, media_dir: Path | None, report_path: Pat
             sc, data = c.bytes(f"/hls/segments/{rend}/seg_{i:03d}.ts")
             good = sc == 200 and data and data[0] == 0x47
             if media_dir is not None and good:
-                good = data == (media_dir / rend / f"seg_{i:03d}.ts").read_bytes()
+                source_rend = low_source.get(i, rend) if rend == "low" else rend
+                good = data == (media_dir / source_rend / f"seg_{i:03d}.ts").read_bytes()
             sweep_ok &= good
             sweep_detail.append(f"{rend}{i}:{sc}")
-    r.check("final sweep: master has both and every listed segment downloads",
-            "high.m3u8" in master_final and "low.m3u8" in master_final and sweep_ok,
-            ",".join(sweep_detail))
+    # After the standby drills the last reset leaves edge=0 (idle master lists
+    # only the low variant; the high tier appears once the first window forms),
+    # so assert on actual playlist availability rather than a fixed variant set.
+    r.check("final sweep: master lists low and every listed segment downloads",
+            "low.m3u8" in master_final and sweep_ok,
+            ",".join(sweep_detail) or f"idle window (edge={c.json('/api/state')[1]['edge']})")
+    r.check("final sweep: standby variant stays listed while its schedule is confirmed",
+            ("standby.m3u8" in master_final)
+            == bool(c.json("/api/standby/state")[1]["confirmed_positions"]),
+            f"standby_listed={'standby.m3u8' in master_final}")
 
     # --------------------------------------------- 7 auxiliary control routes
     status, ostats = c.json("/api/origin/stats")

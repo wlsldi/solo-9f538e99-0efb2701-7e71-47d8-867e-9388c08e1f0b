@@ -58,6 +58,25 @@ RENDITIONS: Dict[str, Rendition] = {
 }
 RENDITION_ORDER = ("low", "high")
 
+# ---- Standby (backup) rendition ---------------------------------------------
+# The independent standby feed is a third TS set served by the same local HTTP
+# origin. It backs up the LOW tier only: a confirmed schedule replaces two low
+# playlist entries with standby TS segments. It is intentionally kept OUT of
+# RENDITIONS so the existing two-tier drill behaviour is untouched.
+STANDBY_KEY = "standby"
+STANDBY_RENDITION = Rendition(
+    key=STANDBY_KEY,
+    label="standby-backup",
+    bandwidth=600_000,      # same bitrate class as the low tier it replaces
+    width=640,
+    height=360,
+    target_bytes=150_000,
+)
+# How many original low segments must remain on each side of the two-segment
+# replacement window (one before the cut-in, one after the cut-back).
+STANDBY_MARGIN = 1
+STANDBY_REPLACE_COUNT = 2
+
 TS_PACKET_SIZE = 188
 TS_SYNC = 0x47
 PID_PAT = 0x0000

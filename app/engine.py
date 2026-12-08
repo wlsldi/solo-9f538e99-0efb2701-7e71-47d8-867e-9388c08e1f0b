@@ -33,9 +33,9 @@ import urllib.error
 import urllib.request
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
 from typing import Any, Callable
 
+from .httputil import http_request, iso_now
 from .media import (
     SEGMENT_COUNT,
     SEGMENT_DURATION,
@@ -43,6 +43,7 @@ from .media import (
     WINDOW_SIZE,
     window_indices,
 )
+from .standby import StandbyManager
 
 logger = logging.getLogger("hlsdrill.engine")
 
@@ -56,31 +57,6 @@ class SegmentNotReady(DrillError):
         super().__init__(f"{rendition} segment {index} is not ready")
         self.rendition = rendition
         self.index = index
-
-
-def iso_now(epoch: float | None = None) -> str:
-    ts = time.time() if epoch is None else epoch
-    return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="milliseconds")
-
-
-def http_request(url: str, *, method: str = "GET", body: dict | None = None,
-                 timeout: float = 15.0) -> tuple[int, bytes]:
-    """Minimal stdlib HTTP client. Returns (status, raw_bytes)."""
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"User-Agent": "hls-drill/1.0"}
-    if data is not None:
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (drill origin)
-            return resp.status, resp.read()
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read() if exc.fp else b""
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        # Transport-level failure (connection reset / timeout) is represented
-        # as status 0 so callers count it as a read failure.
-        logger.warning("HTTP %s %s failed: %s", method, url, exc)
-        return 0, str(exc).encode("utf-8")
 
 
 class SegmentState:
@@ -169,6 +145,16 @@ class Drill:
         self.events: deque[dict] = deque(maxlen=event_limit)
         self._event_seq = 0
 
+        # Independent standby backup feed scheduler (one two-segment
+        # replacement per round; reset clears it).
+        self.standby = StandbyManager(
+            self.origin_base,
+            get_edge=lambda: self.edge,
+            emit_event=self._event,
+            fetch_timeout=fetch_timeout,
+            clock=self.clock,
+        )
+
         self._event("drill_init", "drill initialized",
                     origin=self.origin_base, prefetch_ahead=prefetch_ahead,
                     max_attempts=max_attempts)
@@ -187,6 +173,7 @@ class Drill:
         if self._poller is not None:
             self._poller.join(timeout=2.0)
         self._pool.shutdown(wait=False, cancel_futures=True)
+        self.standby.close()
 
     # -- events -------------------------------------------------------------
     def _event(self, kind: str, message: str, **data: Any) -> dict:
@@ -341,6 +328,10 @@ class Drill:
             self._event("low_advance",
                         f"low edge advanced {before} -> {self.edge} (+{moved})",
                         edge=self.edge, moved=moved)
+        # The live edge never waits for standby fetches: if a still-preparing
+        # schedule misses its cut-in position it is aborted right here.
+        if moved:
+            self.standby.note_edge(self.edge)
         self.evaluate(trigger="advance")
         self._schedule()  # immediately extend the prefetch horizon to the new edge
         return self.state_dict()
@@ -371,6 +362,7 @@ class Drill:
             self.store.clear()
             self.events.clear()
             self._event_seq = 0
+            self.standby.reset()
             for st in self.high:
                 st.status = "pending"
                 st.attempts = 0
@@ -584,6 +576,36 @@ class Drill:
             raise SegmentNotReady("high", index)
         return data  # type: ignore[return-value]
 
+    # -- standby backup feed ------------------------------------------------
+    def schedule_standby(self, first: int, *, fetch_mode: str = "parallel",
+                         delay_seconds: list[float] | None = None,
+                         fail_segment: int | None = None,
+                         note: str = "") -> dict[str, Any]:
+        return self.standby.schedule_replacement(
+            first, fetch_mode=fetch_mode, delay_seconds=delay_seconds,
+            fail_segment=fail_segment, note=note,
+        )
+
+    def standby_state(self) -> dict[str, Any]:
+        return self.standby.snapshot()
+
+    def serve_low_or_standby(self, index: int) -> tuple[bytes, str]:
+        """Return (bytes, source) for a low-grid segment download.
+
+        Confirmed replacement positions serve the cached standby TS; every
+        other position is proxied from the origin's low rendition as usual.
+        """
+        if not (0 <= index < self.segment_count):
+            raise DrillError("segment out of range")
+        if self.standby.is_replaced(index):
+            return self.standby.serve_standby(index), "standby"
+        return self.serve_low(index), "low"
+
+    def serve_standby_segment(self, index: int) -> bytes:
+        if not (0 <= index < self.segment_count):
+            raise DrillError("segment out of range")
+        return self.standby.serve_standby(index)
+
     # -- state snapshot ------------------------------------------------------
     def state_dict(self) -> dict[str, Any]:
         with self._lock:
@@ -640,9 +662,11 @@ class Drill:
                 },
                 "high_segments": [st.as_dict() for st in self.high],
                 "faults": list(self.faults.values()),
+                "standby": self.standby.snapshot(),
                 "playlists": {
                     "master": "/hls/master.m3u8",
                     "low": "/hls/low.m3u8",
                     "high": "/hls/high.m3u8",
+                    "standby": "/hls/standby.m3u8",
                 },
             }

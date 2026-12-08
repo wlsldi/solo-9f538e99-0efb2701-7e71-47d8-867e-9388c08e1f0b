@@ -39,7 +39,7 @@ MEDIA_DIR = Path(os.environ.get("MEDIA_DIR", str(_DEFAULT_MEDIA_DIR))).resolve()
 HOST = os.environ.get("ORIGIN_HOST", "0.0.0.0")
 PORT = int(os.environ.get("ORIGIN_PORT", os.environ.get("PORT", "8081")))
 
-VALID_RENDITIONS = ("low", "high")
+VALID_RENDITIONS = ("low", "high", "standby")
 SEGMENT_COUNT = int(os.environ.get("SEGMENT_COUNT", "12"))
 
 

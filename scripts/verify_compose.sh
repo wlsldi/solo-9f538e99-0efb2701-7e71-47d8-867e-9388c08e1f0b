@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Bring up the Docker Compose stack and run the 56-check HTTP acceptance
-# scenario against it. The stack is left running so you can open /docs.
+# Bring up the Docker Compose stack and run the 77-check HTTP acceptance
+# scenario (high-tier late arrival + standby backup feed) against it.
+# The stack is left running so you can open /docs.
 #
 # Usage: bash scripts/verify_compose.sh [--down-after]
 set -euo pipefail

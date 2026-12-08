@@ -31,6 +31,8 @@ from app.media import (  # noqa: E402
     RENDITIONS,
     SEGMENT_COUNT,
     SEGMENT_DURATION,
+    STANDBY_KEY,
+    STANDBY_RENDITION,
     TS_PACKET_SIZE,
     TS_SYNC,
     seg_name,
@@ -156,7 +158,7 @@ def build_payload_record(rendition_key: str, index: int, total: int, pts: int) -
 
 
 def build_segment(rendition_key: str, target_bytes: int, index: int) -> bytes:
-    rend = RENDITIONS[rendition_key]
+    rend = RENDITIONS.get(rendition_key, STANDBY_RENDITION)
     total_packets = target_bytes // TS_PACKET_SIZE
     media_packets = total_packets - 2  # PAT + PMT
     assert media_packets >= 4
@@ -173,7 +175,10 @@ def build_segment(rendition_key: str, target_bytes: int, index: int) -> bytes:
     first_data_len = first_cap - len(pes_header)
 
     data_len = first_data_len + (media_packets - 1) * 184
-    seed = (index * 2654435761 + (11 if rendition_key == "low" else 29)) & 0xFFFFFFFF
+    # Distinct fill seed per rendition so the backup TS bytes differ from the
+    # low/high program while keeping the same structure/time grid.
+    seed_base = {"low": 11, "high": 29, STANDBY_KEY: 47}.get(rendition_key, 47)
+    seed = (index * 2654435761 + seed_base) & 0xFFFFFFFF
     tile = bytes((k * 37 + seed + (k >> 3) * 13) & 0xFF for k in range(256))
     payload = bytearray((tile * ((data_len // 256) + 1))[:data_len])
     record = build_payload_record(rendition_key, index, data_len, pts)
@@ -200,11 +205,14 @@ def build_segment(rendition_key: str, target_bytes: int, index: int) -> bytes:
 
 def generate(out_dir: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
+    # Two aligned program tiers plus the independent standby backup feed.
+    all_renditions = dict(RENDITIONS)
+    all_renditions[STANDBY_KEY] = STANDBY_RENDITION
     segments = []
     for i in range(SEGMENT_COUNT):
         files: dict[str, str] = {}
         sizes: dict[str, int] = {}
-        for rkey, rend in RENDITIONS.items():
+        for rkey, rend in all_renditions.items():
             rdir = out_dir / rkey
             rdir.mkdir(parents=True, exist_ok=True)
             blob = build_segment(rkey, rend.target_bytes, i)
@@ -236,7 +244,7 @@ def generate(out_dir: Path) -> dict:
                 "height": r.height,
                 "target_bytes": r.target_bytes,
             }
-            for key, r in RENDITIONS.items()
+            for key, r in all_renditions.items()
         },
         "segments": segments,
     }

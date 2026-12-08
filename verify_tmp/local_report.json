@@ -1,33 +1,55 @@
 {
-  "base_url": "http://127.0.0.1:18000",
-  "origin_url": "http://127.0.0.1:18081",
-  "ran_at": "2026-12-07T08:21:50+0000",
+  "base_url": "http://127.0.0.1:18090",
+  "origin_url": "http://127.0.0.1:18091",
+  "ran_at": "2026-12-08T00:37:25+0000",
   "passed": true,
-  "total_checks": 52,
+  "total_checks": 77,
   "failed_checks": 0,
   "metrics": {
     "prefetch_fetch_count": 3,
     "fetch_count_at_first_drop": 9,
-    "dropped_at_1": "2026-12-07T08:21:46.709+00:00",
-    "recovered_at_fill": "2026-12-07T08:21:46.722+00:00",
-    "recovery_fill_seconds": 0.013,
+    "dropped_at_1": "2026-12-08T00:37:18.992+00:00",
+    "recovered_at_fill": "2026-12-08T00:37:19.014+00:00",
+    "recovery_fill_seconds": 0.022,
     "fetch_count_after_fill": 10,
-    "dropped_at_2": "2026-12-07T08:21:46.894+00:00",
-    "recovered_at_ageout": "2026-12-07T08:21:46.906+00:00",
-    "delay_recovery_at": "2026-12-07T08:21:49.942+00:00",
+    "dropped_at_2": "2026-12-08T00:37:19.194+00:00",
+    "recovered_at_ageout": "2026-12-08T00:37:19.216+00:00",
+    "delay_recovery_at": "2026-12-08T00:37:22.262+00:00",
     "final_high_fetch_count": 8,
-    "final_recovered_at": "2026-12-07T08:21:49.942+00:00"
+    "final_recovered_at": "2026-12-08T00:37:22.262+00:00",
+    "standby_preparation_ms": 3.4,
+    "standby_final_fetch_count": 2
   },
   "checks": [
     {
       "name": "GET /healthz 200",
       "ok": true,
-      "detail": "200 {'ok': True, 'service': 'hls-high-late-drill', 'phase': 'idle', 'origin_base': 'http://127.0.0.1:18081'}"
+      "detail": "200 {'ok': True, 'service': 'hls-high-late-drill', 'phase': 'idle', 'origin_base': 'http://127.0.0.1:18091'}"
     },
     {
       "name": "GET /docs serves Swagger UI",
       "ok": true,
-      "detail": "status=200 len=937"
+      "detail": "status=200 len=793"
+    },
+    {
+      "name": "/docs uses vendored LOCAL Swagger assets (no CDN dependency)",
+      "ok": true,
+      "detail": "custom /docs did not reference the vendored asset URLs"
+    },
+    {
+      "name": "vendored Swagger asset /static/swagger/swagger-ui-bundle.js downloadable",
+      "ok": true,
+      "detail": "status=200 bytes=1806268 min=100000"
+    },
+    {
+      "name": "vendored Swagger asset /static/swagger/swagger-ui.css downloadable",
+      "ok": true,
+      "detail": "status=200 bytes=205828 min=10000"
+    },
+    {
+      "name": "vendored Swagger asset /static/swagger/favicon-32x32.png downloadable",
+      "ok": true,
+      "detail": "status=200 bytes=628 min=100"
     },
     {
       "name": "GET /console serves control panel",
@@ -107,7 +129,7 @@
     {
       "name": "arm error fault on high seg 4",
       "ok": true,
-      "detail": "status=201 {'ok': True, 'rule': {'id': 'f-c7deeba7', 'rendition': 'high', 'segment': 4, 'kind': 'error', 'delay_seconds': 1.0, 'once': False, 'note': 'verify: injected 500 on high seg 4', 'created_at': 1796631706.7014945, 'hits': 0, 'active': True}}"
+      "detail": "status=201 {'ok': True, 'rule': {'id': 'f-b6617e1d', 'rendition': 'high', 'segment': 4, 'kind': 'error', 'delay_seconds': 1.0, 'once': False, 'note': 'verify: injected 500 on high seg 4', 'created_at': 1796690238.9780743, 'hits': 0, 'active': True}}"
     },
     {
       "name": "edge=4 window [1,4) excludes faulted seg4 -> still healthy",
@@ -117,7 +139,7 @@
     {
       "name": "edge=5 window [2,5) includes seg4 -> HIGH DROPPED",
       "ok": true,
-      "detail": "phase=dropped missing=[4] drop={'count': 1, 'dropped_at': '2026-12-07T08:21:46.709+00:00', 'window': [2, 5], 'missing_at_drop': [4]}"
+      "detail": "phase=dropped missing=[4] drop={'count': 1, 'dropped_at': '2026-12-08T00:37:18.992+00:00', 'window': [2, 5], 'missing_at_drop': [4]}"
     },
     {
       "name": "dropped master EXITS high variant (only low listed)",
@@ -156,7 +178,7 @@
     {
       "name": "recovery via gap_filled at step 5 with timestamp",
       "ok": true,
-      "detail": "{\"recovered_at\": \"2026-12-07T08:21:46.722+00:00\", \"recovery_epoch\": 1796631706.7224903, \"recovery_step\": 5, \"reason\": \"gap_filled\", \"trigger\": \"fetch\", \"filled_index\": 4, \"window\": [2, 5], \"drop_started_at\": \"2026-12-07T08:21:46.709+00:00\", \"drop_duration_s\": 0.013, \"drop_missing_at_drop\": [4]}"
+      "detail": "{\"recovered_at\": \"2026-12-08T00:37:19.014+00:00\", \"recovery_epoch\": 1796690239.0147998, \"recovery_step\": 5, \"reason\": \"gap_filled\", \"trigger\": \"fetch\", \"filled_index\": 4, \"window\": [2, 5], \"drop_started_at\": \"2026-12-08T00:37:18.992+00:00\", \"drop_duration_s\": 0.022, \"drop_missing_at_drop\": [4]}"
     },
     {
       "name": "recovery caused additional real high fetch attempts",
@@ -181,7 +203,7 @@
     {
       "name": "arm persistent error fault on high seg 7",
       "ok": true,
-      "detail": "status=201 {'ok': True, 'rule': {'id': 'f-c7627ea1', 'rendition': 'high', 'segment': 7, 'kind': 'error', 'delay_seconds': 1.0, 'once': False, 'note': 'verify: persistent 500 on high seg 7', 'created_at': 1796631706.882924, 'hits': 0, 'active': True}}"
+      "detail": "status=201 {'ok': True, 'rule': {'id': 'f-066f2cc0', 'rendition': 'high', 'segment': 7, 'kind': 'error', 'delay_seconds': 1.0, 'once': False, 'note': 'verify: persistent 500 on high seg 7', 'created_at': 1796690239.1792574, 'hits': 0, 'active': True}}"
     },
     {
       "name": "edge=7 window [4,7) excludes seg7 -> healthy while fault retries",
@@ -201,12 +223,12 @@
     {
       "name": "seg7 gap aged out at edge=11 -> recovery gap_aged_out",
       "ok": true,
-      "detail": "{\"recovered_at\": \"2026-12-07T08:21:46.906+00:00\", \"recovery_epoch\": 1796631706.9067054, \"recovery_step\": 11, \"reason\": \"gap_aged_out\", \"trigger\": \"advance\", \"filled_index\": null, \"window\": [8, 11], \"drop_started_at\": \"2026-12-07T08:21:46.894+00:00\", \"drop_duration_s\": 0.012, \"drop_missing_at_drop\": [7]}"
+      "detail": "{\"recovered_at\": \"2026-12-08T00:37:19.216+00:00\", \"recovery_epoch\": 1796690239.2161229, \"recovery_step\": 11, \"reason\": \"gap_aged_out\", \"trigger\": \"advance\", \"filled_index\": null, \"window\": [8, 11], \"drop_started_at\": \"2026-12-08T00:37:19.194+00:00\", \"drop_duration_s\": 0.021, \"drop_missing_at_drop\": [7]}"
     },
     {
       "name": "seg7 was never successfully read (fault persisted)",
       "ok": true,
-      "detail": "seg7={'index': 7, 'status': 'pending', 'attempts': 1, 'size': 599908, 'last_error': 'HTTP 500: {\"error\": \"injected read failure\", \"rendition\": \"high\", \"segment\": 7, \"rule_id\": \"f-c7627ea1\"}', 'fetched_at': '2026-12-07T08:21:46.711+00:00'}"
+      "detail": "seg7={'index': 7, 'status': 'pending', 'attempts': 1, 'size': 599908, 'last_error': 'HTTP 500: {\"error\": \"injected read failure\", \"rendition\": \"high\", \"segment\": 7, \"rule_id\": \"f-066f2cc0\"}', 'fetched_at': '2026-12-08T00:37:18.997+00:00'}"
     },
     {
       "name": "after age-out recovery windows are [8,11) and both playlists serve",
@@ -231,27 +253,27 @@
     {
       "name": "arm one-shot delay 3s on high seg 4",
       "ok": true,
-      "detail": "status=201 {'ok': True, 'rule': {'id': 'f-917e6443', 'rendition': 'high', 'segment': 4, 'kind': 'delay', 'delay_seconds': 3.0, 'once': True, 'note': 'verify: delayed high seg 4', 'created_at': 1796631706.9350138, 'hits': 0, 'active': True}}"
+      "detail": "status=201 {'ok': True, 'rule': {'id': 'f-73d1ea83', 'rendition': 'high', 'segment': 4, 'kind': 'delay', 'delay_seconds': 3.0, 'once': True, 'note': 'verify: delayed high seg 4', 'created_at': 1796690239.2531188, 'hits': 0, 'active': True}}"
     },
     {
       "name": "rapid advances reach edge=5 with seg4 still missing -> dropped",
       "ok": true,
-      "detail": "edge=5 phase=dropped avail={'ready': [0, 1, 2, 3, 5, 6], 'window_missing': [4], 'pending': [8, 9, 10, 11], 'fetching': [4, 7], 'failed': []}"
+      "detail": "edge=5 phase=dropped avail={'ready': [0, 1, 2, 3, 5], 'window_missing': [4], 'pending': [8, 9, 10, 11], 'fetching': [4, 6, 7], 'failed': []}"
     },
     {
       "name": "late delayed segment arrives -> gap_filled recovery",
       "ok": true,
-      "detail": "{\"recovered_at\": \"2026-12-07T08:21:49.942+00:00\", \"recovery_epoch\": 1796631709.94217, \"recovery_step\": 5, \"reason\": \"gap_filled\", \"trigger\": \"fetch\", \"filled_index\": 4, \"window\": [2, 5], \"drop_started_at\": \"2026-12-07T08:21:46.944+00:00\", \"drop_duration_s\": 2.998, \"drop_missing_at_drop\": [4]}"
+      "detail": "{\"recovered_at\": \"2026-12-08T00:37:22.262+00:00\", \"recovery_epoch\": 1796690242.2624464, \"recovery_step\": 5, \"reason\": \"gap_filled\", \"trigger\": \"fetch\", \"filled_index\": 4, \"window\": [2, 5], \"drop_started_at\": \"2026-12-08T00:37:19.265+00:00\", \"drop_duration_s\": 2.997, \"drop_missing_at_drop\": [4]}"
     },
     {
       "name": "delayed seg4 needed exactly one fetch attempt (one-shot)",
       "ok": true,
-      "detail": "seg4={'index': 4, 'status': 'ready', 'attempts': 1, 'size': 599908, 'last_error': None, 'fetched_at': '2026-12-07T08:21:49.942+00:00'}"
+      "detail": "seg4={'index': 4, 'status': 'ready', 'attempts': 1, 'size': 599908, 'last_error': None, 'fetched_at': '2026-12-08T00:37:22.262+00:00'}"
     },
     {
       "name": "event timing proves real origin delay (>=2.5s measured)",
       "ok": true,
-      "detail": "event={'seq': 24, 'ts': '2026-12-07T08:21:49.942+00:00', 'epoch': 1796631709.942142, 'type': 'high_fetch_ok', 'message': 'high seg 4 fetched: 599908 bytes in 3003.7ms (attempt 1)', 'segment': 4, 'attempt': 1, 'bytes': 599908, 'elapsed_ms': 3003.7}"
+      "detail": "event={'seq': 24, 'ts': '2026-12-08T00:37:22.262+00:00', 'epoch': 1796690242.2624226, 'type': 'high_fetch_ok', 'message': 'high seg 4 fetched: 599908 bytes in 3004.0ms (attempt 1)', 'segment': 4, 'attempt': 1, 'bytes': 599908, 'elapsed_ms': 3004.0}"
     },
     {
       "name": "origin stats record the delayed hit exactly once",
@@ -259,9 +281,114 @@
       "detail": "bucket={'requests': 1, 'delayed': 1, 'errored': 0}"
     },
     {
-      "name": "final sweep: master has both and every listed segment downloads",
+      "name": "standby schedule first=4 confirmed (both segments fetched, cut-in unpublished)",
       "ok": true,
-      "detail": "low2:200,low3:200,low4:200,high2:200,high3:200,high4:200"
+      "detail": "status=200 body={'ok': True, 'status': 'confirmed', 'reason': None, 'first': 4, 'positions': [4, 5], 'preparation_duration_ms': 3.4, 'origin_fetch_count': 2, 'fetch_mode': 'parallel', 'standby': {'status': 'confirmed', 'schedule': {'id': 'sb-003722-004', '"
+    },
+    {
+      "name": "only one standby schedule per round (second rejected until reset)",
+      "ok": true,
+      "detail": "status=400 body={'detail': 'one schedule per round: a schedule already exists (status=confirmed); POST /api/reset to schedule again'}"
+    },
+    {
+      "name": "GET /api/standby/state reports confirmed schedule and boundaries [4,6]",
+      "ok": true,
+      "detail": "{\"status\": \"confirmed\", \"schedule\": {\"id\": \"sb-003722-004\", \"status\": \"confirmed\", \"first\": 4, \"positions\": [4, 5], \"fetch_mode\": \"parallel\", \"requested_delay_seconds\": [0.0, 0.0], \"note\": \"acceptance: standby replacement 4/5\", \"created_at\": \"2026-12-08T00:37:22.329+00:00\", \"created_edge\": 0, \"confi"
+    },
+    {
+      "name": "low playlist marks BOTH discontinuities and standby URIs at 4/5",
+      "ok": true,
+      "detail": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:4\n#EXT-X-PROGRAM-DATE-TIME:2026-12-07T00:00:08+00:00\n# Drill: rendition=low window=[4,7) program_time=[8.0s,14.0s)\n#EXT-X-DISCONTINUITY-SEQUENCE:1\n# Drill: discontinuity ordinals cut-in=4,6\n#EXT-X-DISCONTINUITY\n#EXTINF:2.000,\nsegments/standby/seg_004.ts\n#EXTINF:2.000,\nsegments/standby/seg_005.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2.000,\nsegments/low/seg_006.ts\n"
+    },
+    {
+      "name": "master lists the standby backup variant while confirmed",
+      "ok": true,
+      "detail": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-INDEPENDENT-SEGMENTS\n# Drill: edge=7 window=[4,7) high=healthy\n#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360,NAME=\"low-360p\"\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,NAME=\"high-720p\"\nhigh.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360,NAME=\"standby-backup\"\nstandby.m3u8\n# Drill: standby backup feed active (two-segment replacement)\n"
+    },
+    {
+      "name": "standby.m3u8 200 and mirrors the low window with same markers",
+      "ok": true,
+      "detail": "playlists differ beyond the rendition label"
+    },
+    {
+      "name": "low seg_3 serves low bytes",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "low seg_4 serves standby bytes",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "low seg_5 serves standby bytes",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "low seg_6 serves low bytes",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "standby segment endpoint serves the cached backup TS",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "after slide: DISCONTINUITY-SEQUENCE keeps remaining segments' ordinals stable",
+      "ok": true,
+      "detail": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:5\n#EXT-X-PROGRAM-DATE-TIME:2026-12-07T00:00:10+00:00\n# Drill: rendition=low window=[5,8) program_time=[10.0s,16.0s)\n#EXT-X-DISCONTINUITY-SEQUENCE:1\n# Drill: discontinuity ordinals cut-in=4,6\n#EXTINF:2.000,\nsegments/standby/seg_005.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2.000,\nsegments/low/seg_006.ts\n#EXTINF:2.000,\nsegments/low/seg_007.ts\n"
+    },
+    {
+      "name": "arm error fault on standby seg 5",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "standby schedule aborted on read failure with explanatory reason",
+      "ok": true,
+      "detail": "{\"ok\": false, \"status\": \"aborted_read_failure\", \"reason\": \"standby read failed at position(s) [5]; both positions keep playing the original program\", \"first\": 4, \"positions\": [], \"preparation_duration_ms\": 2.7, \"origin_fetch_count\": 2, \"fetch_mode\": \"parallel\", \"standby\": {\"status\": \"aborted_read_fa"
+    },
+    {
+      "name": "after read-failure abort low playlist has no standby URI/discontinuity",
+      "ok": true,
+      "detail": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-12-07T00:00:00+00:00\n# Drill: rendition=low window=[0,0) program_time=[0.0s,0.0s)\n"
+    },
+    {
+      "name": "after abort master does not list standby",
+      "ok": true,
+      "detail": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-INDEPENDENT-SEGMENTS\n# Drill: edge=0 window=[0,0) high=idle\n#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360,NAME=\"low-360p\"\nlow.m3u8\n"
+    },
+    {
+      "name": "standby.m3u8 -> 409 while no replacement is confirmed",
+      "ok": true,
+      "detail": "status=409"
+    },
+    {
+      "name": "missed cut-in aborted (first position published before both ready)",
+      "ok": true,
+      "detail": "{\"ok\": false, \"status\": \"aborted_position_published\", \"reason\": \"first replacement position 2 was published while the standby segments were still being fetched (edge=3); both positions keep playing the original program\", \"first\": 2, \"positions\": [], \"preparation_duration_ms\": 3002.5, \"origin_fetch_c"
+    },
+    {
+      "name": "after missed cut-in the whole window keeps original low segments",
+      "ok": true,
+      "detail": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PROGRAM-DATE-TIME:2026-12-07T00:00:00+00:00\n# Drill: rendition=low window=[0,3) program_time=[0.0s,6.0s)\n#EXTINF:2.000,\nsegments/low/seg_000.ts\n#EXTINF:2.000,\nsegments/low/seg_001.ts\n#EXTINF:2.000,\nsegments/low/seg_002.ts\n"
+    },
+    {
+      "name": "after reset a new standby schedule is accepted and confirmed",
+      "ok": true,
+      "detail": "status=200 body={'ok': True, 'status': 'confirmed', 'reason': None, 'first': 3, 'positions': [3, 4], 'preparation_duration_ms': 4.4, 'origin_fetch_count': 2, 'fetch_mode': 'serial', 'standby': {'status': 'confirmed',"
+    },
+    {
+      "name": "final sweep: master lists low and every listed segment downloads",
+      "ok": true,
+      "detail": "idle window (edge=0)"
+    },
+    {
+      "name": "final sweep: standby variant stays listed while its schedule is confirmed",
+      "ok": true,
+      "detail": "standby_listed=True"
     },
     {
       "name": "GET /api/origin/stats reports origin counters",
@@ -276,7 +403,7 @@
     {
       "name": "POST /api/high/retry {} returns requeue list",
       "ok": true,
-      "detail": "status=200 body={'ok': True, 'requeued': [8, 9, 10, 11]}"
+      "detail": "status=200 body={'ok': True, 'requeued': [3, 4, 5, 6, 7, 8, 9, 10, 11]}"
     },
     {
       "name": "POST /api/high/retry with empty body is accepted",

@@ -1,0 +1,140 @@
+
+[1;36m=== 0. health ===[0m
+{"ok":true,"service":"hls-high-late-drill","phase":"idle","origin_base":"http://127.0.0.1:18081"}
+Interactive API: http://127.0.0.1:18000/docs   (console: http://127.0.0.1:18000/console)
+
+[1;36m=== 1. reset; schedule a confirmed two-segment standby replacement (first=4) ===[0m
+{
+  "ok": true,
+  "status": "confirmed",
+  "positions": [
+    4,
+    5
+  ],
+  "preparation_duration_ms": 2.2,
+  "origin_fetch_count": 2,
+  "fetch_mode": "parallel"
+}
+
+--- a second schedule in the same round is rejected ---
+HTTP 400
+one schedule per round: a schedule already exists (status=confirmed); POST /api/reset to schedule again
+
+[1;36m=== 2. advance through the cut: window [4,7) carries both discontinuity markers ===[0m
+---- low.m3u8 (standby URIs at seg4/5, EXT-X-DISCONTINUITY on cut-in/cut-back)
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:2
+#EXT-X-MEDIA-SEQUENCE:4
+#EXT-X-PROGRAM-DATE-TIME:2026-12-07T00:00:08+00:00
+# Drill: rendition=low window=[4,7) program_time=[8.0s,14.0s)
+#EXT-X-DISCONTINUITY-SEQUENCE:1
+# Drill: discontinuity ordinals cut-in=4,6
+#EXT-X-DISCONTINUITY
+#EXTINF:2.000,
+segments/standby/seg_004.ts
+#EXTINF:2.000,
+segments/standby/seg_005.ts
+#EXT-X-DISCONTINUITY
+#EXTINF:2.000,
+segments/low/seg_006.ts
+---- master lists the standby variant
+#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360,NAME="low-360p"
+low.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,NAME="high-720p"
+high.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360,NAME="standby-backup"
+standby.m3u8
+
+--- downloads: replaced positions serve standby bytes; seg6 is the original program again ---
+HTTP/1.1 200 OK
+x-drill-source: standby
+seg_04: HTTP 200, 149836 bytes
+HTTP/1.1 200 OK
+x-drill-source: standby
+seg_05: HTTP 200, 149836 bytes
+HTTP/1.1 200 OK
+x-drill-source: low
+seg_06: HTTP 200, 149836 bytes
+
+[1;36m=== 3. slide once more: cut-in marker leaves, remaining segment keeps its ordinal ===[0m
+#EXT-X-MEDIA-SEQUENCE:5
+#EXT-X-DISCONTINUITY-SEQUENCE:1
+segments/standby/seg_005.ts
+#EXT-X-DISCONTINUITY
+segments/low/seg_006.ts
+segments/low/seg_007.ts
+
+[1;36m=== 4. read failure -> both positions keep the original program ===[0m
+ok= False status= aborted_read_failure
+reason= standby read failed at position(s) [5]; both positions keep playing the original program
+
+[1;36m=== 5. missed cut-in: slow origin fetches while the live edge advances past first=2 ===[0m
+ok= False status= aborted_position_published
+reason= first replacement position 2 was published while the standby segments were still being fetched (edge=3); both positions keep playing the original program
+preparation_ms= 3002.7 origin_fetch_count= 1
+low playlist has no standby content:
+0
+
+[1;36m=== 6. reset allows a fresh schedule; final standby state ===[0m
+reschedule after reset: HTTP 200
+{
+    "status": "confirmed",
+    "schedule": {
+        "id": "sb-003846-003",
+        "status": "confirmed",
+        "first": 3,
+        "positions": [
+            3,
+            4
+        ],
+        "fetch_mode": "serial",
+        "requested_delay_seconds": [
+            0.0,
+            0.0
+        ],
+        "note": "",
+        "created_at": "2026-12-08T00:38:46.243+00:00",
+        "created_edge": 0,
+        "confirmed_at": "2026-12-08T00:38:46.246+00:00",
+        "finished_at": "2026-12-08T00:38:46.246+00:00",
+        "preparation_duration_ms": 2.8,
+        "origin_fetch_count": 2,
+        "abort_reason": null,
+        "segments": [
+            {
+                "position": 3,
+                "origin_uri": "/standby/seg_003.ts",
+                "status": "ready",
+                "attempts": 1,
+                "bytes": 149836,
+                "elapsed_ms": 1.5,
+                "last_error": null
+            },
+            {
+                "position": 4,
+                "origin_uri": "/standby/seg_004.ts",
+                "status": "ready",
+                "attempts": 1,
+                "bytes": 149836,
+                "elapsed_ms": 1.2,
+                "last_error": null
+            }
+        ]
+    },
+    "confirmed_positions": [
+        3,
+        4
+    ],
+    "discontinuity_boundaries": [
+        3,
+        5
+    ],
+    "counters": {
+        "standby_fetch_count": 2,
+        "standby_fetch_success": 2,
+        "standby_fetch_failure": 0
+    }
+}
+
+Done. Browse http://127.0.0.1:18000/docs and try POST /api/standby/schedule yourself.

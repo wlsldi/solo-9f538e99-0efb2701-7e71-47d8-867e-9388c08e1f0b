@@ -18,6 +18,13 @@
       "width": 1280,
       "height": 720,
       "target_bytes": 600000
+    },
+    "standby": {
+      "label": "standby-backup",
+      "bandwidth": 600000,
+      "width": 640,
+      "height": 360,
+      "target_bytes": 150000
     }
   },
   "segments": [
@@ -27,11 +34,13 @@
       "end": 2.0,
       "files": {
         "low": "low/seg_000.ts",
-        "high": "high/seg_000.ts"
+        "high": "high/seg_000.ts",
+        "standby": "standby/seg_000.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 0
     },
@@ -41,11 +50,13 @@
       "end": 4.0,
       "files": {
         "low": "low/seg_001.ts",
-        "high": "high/seg_001.ts"
+        "high": "high/seg_001.ts",
+        "standby": "standby/seg_001.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 180000
     },
@@ -55,11 +66,13 @@
       "end": 6.0,
       "files": {
         "low": "low/seg_002.ts",
-        "high": "high/seg_002.ts"
+        "high": "high/seg_002.ts",
+        "standby": "standby/seg_002.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 360000
     },
@@ -69,11 +82,13 @@
       "end": 8.0,
       "files": {
         "low": "low/seg_003.ts",
-        "high": "high/seg_003.ts"
+        "high": "high/seg_003.ts",
+        "standby": "standby/seg_003.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 540000
     },
@@ -83,11 +98,13 @@
       "end": 10.0,
       "files": {
         "low": "low/seg_004.ts",
-        "high": "high/seg_004.ts"
+        "high": "high/seg_004.ts",
+        "standby": "standby/seg_004.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 720000
     },
@@ -97,11 +114,13 @@
       "end": 12.0,
       "files": {
         "low": "low/seg_005.ts",
-        "high": "high/seg_005.ts"
+        "high": "high/seg_005.ts",
+        "standby": "standby/seg_005.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 900000
     },
@@ -111,11 +130,13 @@
       "end": 14.0,
       "files": {
         "low": "low/seg_006.ts",
-        "high": "high/seg_006.ts"
+        "high": "high/seg_006.ts",
+        "standby": "standby/seg_006.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 1080000
     },
@@ -125,11 +146,13 @@
       "end": 16.0,
       "files": {
         "low": "low/seg_007.ts",
-        "high": "high/seg_007.ts"
+        "high": "high/seg_007.ts",
+        "standby": "standby/seg_007.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 1260000
     },
@@ -139,11 +162,13 @@
       "end": 18.0,
       "files": {
         "low": "low/seg_008.ts",
-        "high": "high/seg_008.ts"
+        "high": "high/seg_008.ts",
+        "standby": "standby/seg_008.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 1440000
     },
@@ -153,11 +178,13 @@
       "end": 20.0,
       "files": {
         "low": "low/seg_009.ts",
-        "high": "high/seg_009.ts"
+        "high": "high/seg_009.ts",
+        "standby": "standby/seg_009.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 1620000
     },
@@ -167,11 +194,13 @@
       "end": 22.0,
       "files": {
         "low": "low/seg_010.ts",
-        "high": "high/seg_010.ts"
+        "high": "high/seg_010.ts",
+        "standby": "standby/seg_010.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 1800000
     },
@@ -181,11 +210,13 @@
       "end": 24.0,
       "files": {
         "low": "low/seg_011.ts",
-        "high": "high/seg_011.ts"
+        "high": "high/seg_011.ts",
+        "standby": "standby/seg_011.ts"
       },
       "sizes": {
         "low": 149836,
-        "high": 599908
+        "high": 599908,
+        "standby": 149836
       },
       "pts": 1980000
     }
